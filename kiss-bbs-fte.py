@@ -18,7 +18,9 @@ from bbs_narrators import (
 )
 
 # --- Configuration (environment-overridable for two-node tests) ---
-APP_LISTEN_ADDR = (os.getenv("APP_HOST", "127.0.0.1"), int(os.getenv("APP_PORT", "8001")))
+# Default to all interfaces (0.0.0.0); override with --listen or APP_HOST env
+APP_HOST = os.getenv("APP_HOST", "0.0.0.0")
+APP_LISTEN_ADDR = (APP_HOST, int(os.getenv("APP_PORT", "8001")))
 TNC_TARGET_ADDR = (os.getenv("TNC_HOST", "127.0.0.1"), int(os.getenv("TNC_PORT", "8002")))
 SRC_CALL = os.getenv("SRC_CALL", "NODE1-1")
 DST_CALL = os.getenv("DST_CALL", "BBS-1")
@@ -278,6 +280,8 @@ def handle_session(app_sock: socket.socket, enc_key: bytes = None,
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="KISS FTE Proxy with optional cover protocol support")
+    parser.add_argument("--listen", default=None,
+                        help="Interface/IP to bind to (default: 0.0.0.0 all interfaces, or APP_HOST env)")
     parser.add_argument("--cover", choices=["bbs", "http", "telnet", "rotate"], default=COVER_PROTO,
                         help="Cover protocol to use (bbs, http, telnet, or rotate)")
     parser.add_argument("--max-cover-msg", type=int, default=MAX_COVER_MSG,
@@ -292,11 +296,17 @@ if __name__ == "__main__":
                         help="Hex-encoded 32-byte ChaCha20 key (64 hex chars) OR a passphrase string (will be SHA-256 hashed to 32 bytes). Can also be set via CHACHA20_KEY env.")
     args = parser.parse_args()
 
+    if args.listen:
+        APP_HOST = args.listen
+    if args.listen:
+        APP_HOST = args.listen
     COVER_PROTO = args.cover
     MAX_COVER_MSG = args.max_cover_msg
     FTE_MODE = True  # FTE is always enabled
     if args.src_call:
         SRC_CALL = args.src_call
+
+    APP_LISTEN_ADDR = (APP_HOST, int(os.getenv("APP_PORT", "8001")))
     if args.dst_call:
         DST_CALL = args.dst_call
 
