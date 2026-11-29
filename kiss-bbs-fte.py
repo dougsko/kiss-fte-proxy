@@ -36,7 +36,7 @@ MAX_COVER_MSG = int(os.getenv("MAX_COVER_MSG", "200"))
 FTE_MODE = True
 
 # Import cover codecs
-from cover_codecs import get_codec, split_payload
+from cover_codecs import get_codec
 
 # ---------------------------------------------------------------------------
 # ChaCha20 stream cipher helper (bare stream, no AEAD)
@@ -211,7 +211,7 @@ def handle_session(app_sock: socket.socket, enc_key: bytes = None,
     tx_msg_id = random.randint(0, 65535)
 
     # Determine cover mode and codec for this session (bbs is now a cover codec too)
-    cover_codec = get_codec(COVER_PROTO, max_cover_msg=MAX_COVER_MSG, fte_mode=FTE_MODE)
+    cover_codec = get_codec(COVER_PROTO, max_cover_msg=MAX_COVER_MSG)
     # header_overhead is 0 for all codecs: sequencing lives in the cover envelope,
     # so the chunk size is simply the codec's per-message capacity.
     chunk_size = max(1, cover_codec.max_payload_bytes())
