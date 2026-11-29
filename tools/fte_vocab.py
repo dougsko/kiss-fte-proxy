@@ -58,6 +58,16 @@ class FteVocab:
         "http.header_value.keep-alive",
         "http.header_value.referer",
         "http.header_value.cache-control",
+        # Additional header fields for higher capacity
+        "http.header_value.content-type",
+        "http.header_value.content-length",
+        "http.header_value.etag",
+        "http.header_value.last-modified",
+        "http.header_value.x-slogan",
+        "http.header_value.accept-charset",
+        "http.header_value.server",
+        "http.header_value.location",
+        "http.header_value.date",
     ]
 
     _TELNET_FIELDS = [

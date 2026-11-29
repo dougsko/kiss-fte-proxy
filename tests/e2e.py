@@ -15,8 +15,9 @@ Cover-protocol coverage
 Boundary cases target each codec's per-message capacity so multi-chunk
 reassembly and total_len truncation are exercised:
   * BBS base64 capacity  = MAX_COVER_MSG (default 200) bytes
-  * BBS FTE capacity     = 4 bytes (bbs_vocab.json)
-  * HTTP/Telnet FTE cap  = 2 / 1 bytes
+  * BBS FTE capacity     = 5 bytes (bbs_vocab.json, expanded command/status/dst_call)
+  * HTTP FTE capacity    = 15 bytes (vocab expanded to 64 values per header field)
+  * Telnet FTE capacity  = 6 bytes (vocab expanded to 64 values per telnet field)
 """
 import hashlib
 import os

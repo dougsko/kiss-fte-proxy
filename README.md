@@ -7,8 +7,9 @@ A Python proxy that bridges a TCP KISS upstream (default `127.0.0.1:8001`) to a 
 - **KISS ↔ TCP bridging** — transparent frame forwarding
 - **FTE always enabled** — payload bits encoded into observed protocol vocabularies (from `samples/*.json`)
 - **Multiple cover protocols** — BBS/APRS (`bbs`), HTTP (`http`), Telnet (`telnet`), or rotating (`rotate`)
-- **Automatic chunking/reassembly** — 110-byte plaintext chunks, 255-chunk max per frame
+- **Automatic chunking/reassembly** — FTE capacity per chunk: HTTP 15 B, Telnet 6 B, BBS 5 B; 255-chunk max per frame
 - **AX.25 UI framing + KISS escape/unescape** — correct FEND/FESC handling
+- **Optional ChaCha20 encryption** — `--encrypt --key PASSPHRASE` or `CHACHA20_KEY` env var
 
 ## Quick Start (Python)
 

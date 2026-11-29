@@ -81,6 +81,35 @@ class CoverCodec(ABC):
 class HttpCoverCodec(CoverCodec):
     name = "http"
 
+    # Field -> HTTP header name mapping. None = special handling.
+    _FIELD_TO_HEADER = {
+        "http.target": None,
+        "http.query_key": None,
+        "http.query_value": None,
+        "http.header_value.host": "Host",
+        "http.header_value.user-agent": "User-Agent",
+        "http.header_value.accept": "Accept",
+        "http.header_value.accept-encoding": "Accept-Encoding",
+        "http.header_value.connection": "Connection",
+        "http.header_value.accept-language": "Accept-Language",
+        "http.header_value.keep-alive": "Keep-Alive",
+        "http.header_value.referer": "Referer",
+        "http.header_value.cache-control": "Cache-Control",
+        # Additional header fields
+        "http.header_value.content-type": "Content-Type",
+        "http.header_value.content-length": "Content-Length",
+        "http.header_value.etag": "ETag",
+        "http.header_value.last-modified": "Last-Modified",
+        "http.header_value.x-slogan": "X-Slogan",
+        "http.header_value.accept-charset": "Accept-Charset",
+        "http.header_value.server": "Server",
+        "http.header_value.location": "Location",
+        "http.header_value.date": "Date",
+    }
+
+    # Header names that are Cookie-specific (key=value pair)
+    _COOKIE_FIELDS = {"http.query_key", "http.query_value"}
+
     def __init__(self, max_cover_msg: int = 200):
         vocab = _load_fte_vocab()
         self._fte = vocab if vocab else None
@@ -95,43 +124,24 @@ class HttpCoverCodec(CoverCodec):
     def max_payload_bytes(self) -> int:
         return self._capacity_bytes
 
-    _HOSTS = [
-        "www.ethereal.com", "pagead2.googlesyndication.com",
-        "cerberus", "www.wireshark.org:8080", "127.0.0.1",
-    ]
-    _UAS = [
-        "Mozilla/5.0 (Windows; U; Windows NT 5.1; en-US; rv:1.6) Gecko/20040113",
-        "Mozilla/5.0 (X11; U; Linux ppc; rv:1.7.3) Gecko/20041004 Firefox/0.10.1",
-        "curl/7.46.0",
-        "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:59.0) Gecko/20100101 Firefox/59.0",
-    ]
-    _ACCEPTS = [
-        "text/xml,application/xml,application/xhtml+xml,text/html;q=0.9,text/plain;q=0.8,",
-        "*/*",
-        "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    ]
-    _ACCEPT_ENCODINGS = ["gzip,deflate", "chunked, gzip", "gzip, deflate"]
-    _CONNECTIONS = ["keep-alive", "Keep-Alive", "close"]
-    _TARGETS = [
-        "/", "/download.html", "/test/ethereal.html", "/foo",
-        "/my/path?path=foobar", "/my/foobar", "/?path=g:h",
-        "/b/c/d;p?q&path=g:h", "/b/c/d;p?q&path=./g", "/b/c/d;p?q&path=?y",
-        "/b/c/d;p?q&path=g?y", "/b/c/g", "/b/c/d;p?q&path=./g", "/b/c/g/",
-        "/b/c/d;p?q&path=/g", "/g",
-        "/b/c/d;p?q&path=//g", "/b/c/d;p?q&path=?y",
-        "/b/c/d;p?q&path=g?y", "/b/c/d;p?q&path=", "/b/c/d;p?q&path=;x",
-        "/b/c/d;p?q&path=g;x", "/b/c/d;p?q&path=g;x?y",
-    ]
-    _QUERY_KEYS = sorted([
-        "path", "q", "y", "client", "random", "lmt", "format", "output",
-        "url", "color_bg", "color_text", "color_link", "color_url", "color_border",
-    ])
-    _QUERY_VALUES = sorted([
-        "foo", "foobar", "g:h", "g", "./g", "g/", "//g", "?y",
-        "g?y", "g;x", "g;x?y", ";x", "",
-        "ca-pub-2309191948673629", "1084443430285", "1082467020",
-        "468x60_as", "html", "FFFFFF", "333333", "000000", "666633",
-    ])
+    @staticmethod
+    def _default_val(field: str) -> str:
+        """Return a plausible default value for a field."""
+        defaults = {
+            "http.target": "/",
+            "http.query_key": "key_0",
+            "http.query_value": "val_0",
+            "http.header_value.host": "127.0.0.1",
+            "http.header_value.user-agent": "Mozilla/5.0",
+            "http.header_value.accept": "text/html",
+            "http.header_value.accept-encoding": "gzip, deflate",
+            "http.header_value.connection": "keep-alive",
+            "http.header_value.accept-language": "en-US,en;q=0.5",
+            "http.header_value.keep-alive": "300",
+            "http.header_value.referer": "http://example.com/",
+            "http.header_value.cache-control": "no-cache",
+        }
+        return defaults.get(field, "")
 
     def encode(self, data: bytes, part_idx: int, total_parts: int,
                total_len: int = None) -> str:
@@ -140,95 +150,65 @@ class HttpCoverCodec(CoverCodec):
 
         encoded_fields = self._fte.encode_with_fields(payload, self._fte._HTTP_FIELDS)
 
-        target = encoded_fields.get("http.target", self._TARGETS[0])
-
-        headers = {
-            "Host": encoded_fields.get("http.header_value.host", self._HOSTS[0]),
-            "User-Agent": encoded_fields.get("http.header_value.user-agent", self._UAS[0]),
-            "Accept": encoded_fields.get("http.header_value.accept", self._ACCEPTS[0]),
-            "Accept-Encoding": encoded_fields.get("http.header_value.accept-encoding", self._ACCEPT_ENCODINGS[0]),
-            "Connection": encoded_fields.get("http.header_value.connection", self._CONNECTIONS[0]),
-        }
-        for field, default_val in [
-            ("http.header_value.accept-language", "en-US,en;q=0.5"),
-            ("http.header_value.keep-alive", "300"),
-            ("http.header_value.referer", "http://www.ethereal.com/development.html"),
-            ("http.header_value.cache-control", "max-age=0, no-cache, no-store"),
-        ]:
-            val = encoded_fields.get(field)
-            if val is not None:
-                hdr_name = field.split(".", 2)[2].replace("_", "-").title()
-                headers[hdr_name] = val
-
-        query_key = encoded_fields.get("http.query_key", self._QUERY_KEYS[0])
-        query_val = encoded_fields.get("http.query_value", self._QUERY_VALUES[0])
-
+        target = encoded_fields.get("http.target", self._default_val("http.target"))
         if not target.startswith("/"):
             target = "/" + target
+
+        qk = encoded_fields.get("http.query_key", self._default_val("http.query_key"))
+        qv = encoded_fields.get("http.query_value", self._default_val("http.query_value"))
+
         lines = [f"GET {target} HTTP/1.1"]
-        lines.append(f"Cookie: {query_key}={query_val}")
-        for name, val in headers.items():
-            lines.append(f"{name}: {val}")
+        lines.append(f"Cookie: {qk}={qv}")
+
+        # Add header fields from encoded_fields
+        for field in self._fte._HTTP_FIELDS:
+            if field in self._COOKIE_FIELDS:
+                continue  # already handled via Cookie line
+            if field in encoded_fields:
+                hdr = self._FIELD_TO_HEADER.get(field)
+                if hdr:
+                    lines.append(f"{hdr}: {encoded_fields[field]}")
+
         lines.append("")
         return "\r\n".join(lines) + "\r\n"
 
     def decode(self, cover_text: str) -> bytes:
         encoded = {}
 
+        # Parse request line
         m = re.match(r"GET\s+(\S+)\s+HTTP/", cover_text)
         if m:
             encoded["http.target"] = m.group(1)
 
-        m = re.search(r"Host:\s*([^\r\n]+)", cover_text)
+        # Parse Cookie header
+        m = re.search(r"Cookie:\s*([^\r\n]+)", cover_text)
         if m:
-            encoded["http.header_value.host"] = m.group(1).strip()
+            cookie = m.group(1).strip()
+            if "=" in cookie:
+                k, v = cookie.split("=", 1)
+                encoded["http.query_key"] = k.strip()
+                encoded["http.query_value"] = v.strip()
 
-        m = re.search(r"User-Agent:\s*([^\r\n]+)", cover_text)
-        if m:
-            encoded["http.header_value.user-agent"] = m.group(1).strip()
+        # Parse all header fields generically
+        for field, hdr in self._FIELD_TO_HEADER.items():
+            if hdr:
+                pattern = re.compile(rf"{re.escape(hdr)}:\s*([^\r\n]+)", re.IGNORECASE)
+                m = pattern.search(cover_text)
+                if m:
+                    encoded[field] = m.group(1).strip()
 
-        m = re.search(r"Accept:\s*([^\r\n]+)", cover_text)
-        if m:
-            encoded["http.header_value.accept"] = m.group(1).strip()
+        # Also parse any extra Cookie lines for extra key/value if present
+        # (handle case where encode put extra Cookie-like lines - though encode now
+        # only puts one Cookie line, decode is defensive)
+        for m in re.finditer(r"Cookie:\s*([^\r\n]+)", cover_text):
+            cookie = m.group(1).strip()
+            if "=" in cookie:
+                k, v = cookie.split("=", 1)
+                # Only set if not already set from the first Cookie line
+                if "http.query_key" not in encoded:
+                    encoded["http.query_key"] = k.strip()
+                    encoded["http.query_value"] = v.strip()
 
-        m = re.search(r"Accept-Encoding:\s*([^\r\n]+)", cover_text)
-        if m:
-            encoded["http.header_value.accept-encoding"] = m.group(1).strip()
-
-        m = re.search(r"Connection:\s*([^\r\n]+)", cover_text)
-        if m:
-            encoded["http.header_value.connection"] = m.group(1).strip()
-
-        target = encoded.get("http.target", self._TARGETS[0])
-
-        headers = {
-            "Host": encoded.get("http.header_value.host", self._HOSTS[0]),
-            "User-Agent": encoded.get("http.header_value.user-agent", self._UAS[0]),
-            "Accept": encoded.get("http.header_value.accept", self._ACCEPTS[0]),
-            "Accept-Encoding": encoded.get("http.header_value.accept-encoding", self._ACCEPT_ENCODINGS[0]),
-            "Connection": encoded.get("http.header_value.connection", self._CONNECTIONS[0]),
-        }
-        for field, default_val in [
-            ("http.header_value.accept-language", "en-US,en;q=0.5"),
-            ("http.header_value.keep-alive", "300"),
-            ("http.header_value.referer", "http://www.ethereal.com/development.html"),
-            ("http.header_value.cache-control", "max-age=0, no-cache, no-store"),
-        ]:
-            val = encoded.get(field)
-            if val is not None:
-                hdr_name = field.split(".", 2)[2].replace("_", "-").title()
-                headers[hdr_name] = val
-
-        query_key = encoded.get("http.query_key")
-        query_val = encoded.get("http.query_value")
-
-        if not target.startswith("/"):
-            target = "/" + target
-        lines = [f"GET {target} HTTP/1.1"]
-        lines.append(f"Cookie: {query_key}={query_val}")
-        for name, val in headers.items():
-            lines.append(f"{name}: {val}")
-        lines.append("")
         return self._fte.decode_with_fields(encoded, self._fte._HTTP_FIELDS)
 
 
@@ -260,38 +240,30 @@ class TelnetCoverCodec(CoverCodec):
 
         encoded_fields = self._fte.encode_with_fields(payload, self._fte._TELNET_FIELDS)
 
-        cmd = encoded_fields.get("telnet.command", "\xff\xfb\x01")
-        opt = encoded_fields.get("telnet.option", "\xff")
-        will = encoded_fields.get("telnet.will", "\x01")
-        wont = encoded_fields.get("telnet.wont", "\x00")
+        lines = []
+        for i, fname in enumerate(self._fte._TELNET_FIELDS):
+            val = encoded_fields.get(fname, self._fte._fields[fname][0] if self._fte and fname in self._fte._fields else "")
+            lines.append(f"\u00ff {fname} {val}")
 
-        lines = [cmd + opt + will + wont]
-        payload_b64 = base64.b64encode(payload).decode("ascii")
-        telnet_data = b"\xfb\x01" + payload
-        lines.append(base64.b64encode(telnet_data).decode("ascii"))
-        if total_parts > 1 or total_len is not None:
-            _len = f";len={total_len}" if total_len is not None else ""
-            lines.append(f"X-Next: {part_idx + 1}/{total_parts}{_len}")
-        lines.append("")
         return "\r\n".join(lines) + "\r\n"
 
     def decode(self, cover_text: str) -> bytes:
         encoded = {}
 
-        if "\r\n" in cover_text:
-            lines = cover_text.split("\r\n")
-        else:
-            lines = [cover_text]
+        lines = cover_text.split("\r\n")
 
-        first = lines[0] if lines else ""
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            if line[0] == "\u00ff":
+                line = line[1:].lstrip()
+            parts = line.split(" ", 1)
+            if len(parts) == 2:
+                key, val = parts
+                encoded[key] = val
 
-        # Telnet decode: look for base64 payload on the last line
-        if len(lines) > 1:
-            try:
-                return base64.b64decode(lines[-1])
-            except Exception:
-                return b""
-        return b""
+        return self._fte.decode_with_fields(encoded, self._fte._TELNET_FIELDS)
 
 
 # ===========================================================================
